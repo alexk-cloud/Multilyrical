@@ -15,13 +15,81 @@ let mediaRecorder = null;
 let audioChunks = [];
 let cancelRequested = false;
 
+function setButtonLoading(button, loading) {
+    if (!button) return;
+    if (loading) {
+        button.classList.add("loading");
+        button.disabled = true;
+    } else {
+        button.classList.remove("loading");
+        button.disabled = false;
+    }
+}
+
+function setFormLoading(form, loading) {
+    if (!form) return;
+    if (loading) {
+        form.classList.add("form-loading");
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+    } else {
+        form.classList.remove("form-loading");
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = false;
+    }
+}
+
+function showLoadingOverlay(message = "Loading...") {
+    let overlay = document.getElementById("loading-overlay");
+    if (!overlay) {
+        overlay = document.createElement("div");
+        overlay.id = "loading-overlay";
+        overlay.className = "loading-overlay";
+        overlay.innerHTML = `
+            <div class="loading-spinner loading-spinner-lg"></div>
+            <div class="loading-message">${message}</div>
+        `;
+        document.body.appendChild(overlay);
+    } else {
+        overlay.querySelector(".loading-message").textContent = message;
+        overlay.classList.remove("hidden");
+    }
+}
+
+function hideLoadingOverlay() {
+    const overlay = document.getElementById("loading-overlay");
+    if (overlay) {
+        overlay.classList.add("hidden");
+    }
+}
+
+function showInlineLoading(container, message = "Loading...") {
+    if (!container) return;
+    const loader = document.createElement("div");
+    loader.className = "inline-loader";
+    loader.style.cssText = "display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; color: #a085ff; text-shadow: 2px 2px black;";
+    loader.innerHTML = `
+        <div class="loading-spinner loading-spinner-lg"></div>
+        <div style="margin-top: 12px;">${message}</div>
+    `;
+    container.innerHTML = "";
+    container.appendChild(loader);
+}
+
+function hideInlineLoading(container) {
+    if (!container) return;
+    const loader = container.querySelector(".inline-loader");
+    if (loader) loader.remove();
+}
+
 function setRecordingState(recording) {
     isRecording = recording;
+    const btnText = songBtn?.querySelector(".btn-text");
     if (recording) {
-        songBtn.textContent = "Cancel";
+        if (btnText) btnText.textContent = "Cancel";
         songBtn.classList.add("recording");
     } else {
-        songBtn.textContent = "Identify Song";
+        if (btnText) btnText.textContent = "Identify Song";
         songBtn.classList.remove("recording");
     }
 }
@@ -161,6 +229,7 @@ async function idSong() {
         }
 
         result.textContent = "Identifying song...";
+        showLoadingOverlay("Identifying song...");
 
         // send recording to Flask
         const formData = new FormData();
@@ -189,6 +258,7 @@ async function idSong() {
         window.location.href = `/results?${params.toString()}`;
 
     } catch (error) {
+        hideLoadingOverlay();
         if (error.name === "NotAllowedError") {
             result.textContent =
                 "Please allow microphone access to identify songs.";
@@ -210,6 +280,9 @@ async function idSong() {
 }
 
 function saveSong() {
+    setButtonLoading(saveBtn, true);
+    const originalText = saveBtn.textContent;
+
     let saved = JSON.parse(
         localStorage.getItem("saved") || "[]"
     );
@@ -225,14 +298,19 @@ function saveSong() {
     if (!saved.some(item => item.id === song.id)) {
         saved.push(song);
         localStorage.setItem(
-            "saved", 
+            "saved",
             JSON.stringify(saved)
         );
         saveBtn.textContent = "Added to Favorites!";
-    } 
+    }
     else {
         saveBtn.textContent = "Song is already in Favorites!";
     }
+
+    setTimeout(() => {
+        setButtonLoading(saveBtn, false);
+        saveBtn.textContent = originalText;
+    }, 1500);
 }
 
 // TODO: refactor to show favorites in rows
@@ -472,10 +550,16 @@ async function selectPlaylist() {
 }
 
 function saveToPlaylist(playlistNames) {
+    setButtonLoading(playlistBtn, true);
+    const originalText = playlistBtn.textContent;
+
     const playlists = JSON.parse(localStorage.getItem("playlists") || "{}");
     const names = playlistNames.split(",").filter(n => n.trim());
 
-    if (names.length === 0) return;
+    if (names.length === 0) {
+        setButtonLoading(playlistBtn, false);
+        return;
+    }
 
     const song = {
         id: playlistBtn.dataset.id,
@@ -494,7 +578,7 @@ function saveToPlaylist(playlistNames) {
         if (!playlist.some(item => item.id === song.id)) {
             playlist.push(song);
             added++;
-        } 
+        }
         else {
             alreadyExists++;
         }
@@ -504,13 +588,18 @@ function saveToPlaylist(playlistNames) {
 
     if (added > 0 && alreadyExists === 0) {
         playlistBtn.textContent = `Saved to ${added} playlist${added !== 1 ? "s" : ""}!`;
-    } 
+    }
     else if (added > 0 && alreadyExists > 0) {
         playlistBtn.textContent = `Saved to ${added} playlist${added !== 1 ? "s" : ""}! (${alreadyExists} already ${alreadyExists !== 1 ? "have" : "has"} this song!)`;
     }
     else {
         playlistBtn.textContent = "Song already in selected playlist(s)";
     }
+
+    setTimeout(() => {
+        setButtonLoading(playlistBtn, false);
+        playlistBtn.textContent = originalText;
+    }, 1500);
 }
 
 function showPlaylists() {
@@ -632,6 +721,23 @@ async function loadArtwork() {
         const artist = img.dataset.artist;
         const title = img.dataset.title;
 
+        img.style.opacity = "0.5";
+        img.style.position = "relative";
+
+        const spinner = document.createElement("div");
+        spinner.className = "loading-spinner loading-spinner-sm";
+        spinner.style.position = "absolute";
+        spinner.style.top = "50%";
+        spinner.style.left = "50%";
+        spinner.style.transform = "translate(-50%, -50%)";
+        spinner.style.pointerEvents = "none";
+
+        if (img.parentElement && getComputedStyle(img.parentElement).position === "static") {
+            img.parentElement.style.position = "relative";
+        }
+
+        img.insertAdjacentElement("afterend", spinner);
+
         try {
             const response = await fetch(
                 `/artwork?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`
@@ -644,9 +750,12 @@ async function loadArtwork() {
             if (data.art) {
                 img.src = data.art;
             }
-            
+
         } catch (error) {
             console.error(`Could not load artwork for ${title}:`, error);
+        } finally {
+            spinner.remove();
+            img.style.opacity = "1";
         }
     });
 
@@ -665,3 +774,32 @@ if (playlistBtn) playlistBtn.addEventListener("click", async () => {
 if (document.querySelector(".results-container")) {
     loadArtwork();
 }
+
+const searchForm = document.querySelector('form[action="/search"]');
+if (searchForm) {
+    searchForm.addEventListener("submit", () => {
+        const submitBtn = searchForm.querySelector('button[type="submit"]');
+        if (submitBtn) {
+            setButtonLoading(submitBtn, true);
+            submitBtn.textContent = "Searching...";
+        }
+    });
+}
+
+const translateForm = document.querySelector('#language-select form');
+if (translateForm) {
+    translateForm.addEventListener("submit", () => {
+        setFormLoading(translateForm, true);
+        const submitBtn = translateForm.querySelector('button[type="submit"]');
+        if (submitBtn) {
+            submitBtn.textContent = "Translating...";
+        }
+    });
+}
+
+/* Page navigation loading indicator for search results */
+document.querySelectorAll('.results-song-link').forEach(link => {
+    link.addEventListener('click', () => {
+        showLoadingOverlay("Loading song...");
+    });
+});
