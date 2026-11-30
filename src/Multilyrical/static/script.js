@@ -249,7 +249,7 @@ async function idSong() {
 
             console.log("Microphone volume:", volume);
 
-            if (volume > 0.01) {
+            if (volume > 0.10) {
                 noisySamples++;
             }
         }, 250);
