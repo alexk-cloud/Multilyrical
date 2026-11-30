@@ -104,14 +104,15 @@ def results():
     target_lang = request.form.get("target_lang", "en")
     
     song = s.get_song_data(title, artist)
-    
+
     if song is None:
         return render_template(
             "error.html",
             error="Could not get song data."
         )
-    
+
     song_id = song.get("id")
+    duration = song.get("duration")
 
     release_info = s.get_album_and_year()
     album = release_info[0]
@@ -150,6 +151,7 @@ def results():
         overview=insights["overview"],
         themes=insights["themes"],
         year=year,
+        duration=duration,
         lyrics=lyrics,
         langs=l.get_langs(),
         translated_lyrics=translated_lyrics,
@@ -217,6 +219,7 @@ def results_by_id(song_id):
         artist = song.get("artistName")
         title = song.get("trackName")
         album = song.get("albumName")
+        duration = song.get("duration")
         image_url = s.get_song_art(artist, title)
         
         lyrics = song.get("plainLyrics")
@@ -260,6 +263,7 @@ def results_by_id(song_id):
             image_url=image_url,
             overview=insights["overview"],
             themes=insights["themes"],
+            duration=duration,
             lyrics=lyrics,
             langs=l.get_langs(),
             translated_lyrics=translated_lyrics,

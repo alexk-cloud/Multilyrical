@@ -20,6 +20,11 @@
             <h2 id="song-info-title">{{ title }}</h2>
             <h3 id="song-info-artist">by {{ artist }}</h3>
             <h3 id="song-info-album">on {{ album }}</h3>
+            {% if duration %}
+            <h3 id="song-info-duration">
+                Length: {{ (duration | int) // 60 }}:{{ "%02d" | format((duration | int) % 60) }}
+            </h3>
+            {% endif %}
 
             <div class="insights">
                 <div id="overview">{{ overview }}</div>
