@@ -156,6 +156,36 @@ function showAlert(title, message) {
     return showDialog(title, { message, confirmText: "OK", cancelText: null });
 }
 
+function detectNoise(stream) {
+    const audioContext = new AudioContext();
+    const source = audioContext.createMediaStreamSource(stream);
+    const analyser = audioContext.createAnalyser();
+
+    analyser.fftSize = 256;
+    source.connect(analyser);
+
+    const data = new Uint8Array(analyser.frequencyBinCount);
+
+    function getVolume() {
+        analyser.getByteTimeDomainData(data);
+
+        let sum = 0;
+
+        for (let i = 0; i < data.length; i++) {
+            const normalized = (data[i] - 128) / 128;
+            sum += normalized * normalized;
+        }
+
+        return Math.sqrt(sum / data.length);
+    }
+
+    return {
+        getVolume,
+        close: () => audioContext.close()
+    };
+}
+
+
 async function idSong() {
     if (isRecording) {
         cancelRequested = true;
@@ -176,12 +206,16 @@ async function idSong() {
     result.textContent = "Requesting microphone access...";
 
     let stream = null;
+    let noiseDetector = null;
+    let noiseInterval = null;
 
     try {
         // request mic access
         stream = await navigator.mediaDevices.getUserMedia({
             audio: true
         });
+
+        noiseDetector = detectNoise(stream);
 
         if (cancelRequested) {
             return;
@@ -208,6 +242,19 @@ async function idSong() {
 
         mediaRecorder.start();
 
+        let noisySamples = 0;
+
+        noiseInterval = setInterval(() => {
+            const volume = noiseDetector.getVolume();
+
+            console.log("Microphone volume:", volume);
+
+            if (volume > 0.01) {
+                noisySamples++;
+            }
+        }, 250);
+
+        // stop recording after 5 seconds
         const audioBlob = await new Promise((resolve) => {
             mediaRecorder.onstop = () => {
                 resolve(new Blob(audioChunks, {
@@ -223,9 +270,23 @@ async function idSong() {
             }, 5000);
         });
 
+        // stop noise monitoring
+        clearInterval(noiseInterval);
+        noiseInterval = null;
+
+        await noiseDetector.close();
+        noiseDetector = null;
+
         if (cancelRequested) {
             result.textContent = "Recording cancelled.";
             return;
+        }
+
+        if (noisySamples >= 2) {
+            await showAlert(
+                "Loud Background Noise Detected",
+                "Loud backgrounds may make song identification more difficult or even impossible. Try moving to a quieter area or using the search bar."
+            );
         }
 
         result.textContent = "Identifying song...";
@@ -259,6 +320,7 @@ async function idSong() {
 
     } catch (error) {
         hideLoadingOverlay();
+
         if (error.name === "NotAllowedError") {
             result.textContent =
                 "Please allow microphone access to identify songs.";
@@ -267,11 +329,9 @@ async function idSong() {
         }
 
     } finally {
-        // stop mic
-        if (stream) {
-            stream.getTracks().forEach(track => track.stop());
-        }
-
+        if (noiseInterval) clearInterval(noiseInterval);
+        if (noiseDetector) await noiseDetector.close();
+        if (stream) stream.getTracks().forEach(track => track.stop());
         mediaRecorder = null;
         audioChunks = [];
 
